@@ -3,7 +3,6 @@ module listenbrainz-daily-playlist
 go 1.27.0
 
 require (
-	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/navidrome/navidrome/plugins/pdk/go v0.0.0-20261127223522-f401c2141060
 	github.com/onsi/ginkgo/v2 v2.32.0
 	github.com/onsi/gomega v1.42.1
