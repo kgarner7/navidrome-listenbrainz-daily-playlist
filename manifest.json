@@ -199,6 +199,13 @@
           "type": "boolean",
           "title": "Check for out of date playlists on plugin start",
           "default": true
+        },
+        "taskTime": {
+          "type": "integer",
+          "title": "Minimum time between jobs (seconds)",
+          "description": "Every action (playlist import, or generation) is a separate job which queries ListenBrainz. This option specifies the minimum delay between starting two jobs. With 30 seconds (default), one playlist will only be imported at most once every 30 seconds.",
+          "minimum": 10,
+          "default": 30
         }
       },
       "required": ["schedule", "users"]
@@ -338,6 +345,15 @@
             {
               "type": "Control",
               "scope": "#/properties/schedule"
+            }
+          ]
+        },
+        {
+          "type": "HorizontalLayout",
+          "elements": [
+            {
+              "type": "Control",
+              "scope": "#/properties/taskTime"
             }
           ]
         },
