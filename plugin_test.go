@@ -25,6 +25,9 @@ var _ = Describe("Plugin", func() {
 		host.TaskMock.Calls = nil
 		host.TaskMock.ExpectedCalls = nil
 		b = &brainzPlaylistPlugin{}
+
+		// We don't care about exercising this here
+		pdk.PDKMock.On("GetConfig", "taskTime").Return("", false)
 	})
 
 	Describe("OnInit", func() {
@@ -77,13 +80,13 @@ var _ = Describe("Plugin", func() {
 			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
 			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
 			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
-			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron").Return("", errors.New("error"))
+			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("", errors.New("error"))
 			err := b.OnInit()
 			Expect(err).To(MatchError("failed to schedule playlist sync. Is your schedule a valid cron expression? error"))
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "schedule")
 			host.TaskMock.AssertCalled(GinkgoT(), "CreateQueue", "job-queue", queueConfig)
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
-			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "", "daily-cron")
 		})
 
 		It("should succeed if check on startup is false", func() {
@@ -91,16 +94,16 @@ var _ = Describe("Plugin", func() {
 			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
 			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
 			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
-			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron").Return("1234", nil)
+			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("1234", nil)
 			pdk.PDKMock.On("GetConfig", "checkOnStartup").Return("false", true)
 			err := b.OnInit()
 			Expect(err).To(BeNil())
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "schedule")
 			host.TaskMock.AssertCalled(GinkgoT(), "CreateQueue", "job-queue", queueConfig)
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
-			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "", "daily-cron")
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "checkOnStartup")
-			host.SchedulerMock.AssertNotCalled(GinkgoT(), "ScheduleOneTime", int32(1), "fetch", "fetch")
+			host.SchedulerMock.AssertNotCalled(GinkgoT(), "ScheduleOneTime", int32(1), "", "fetch")
 		})
 
 		It("should succeed if check on startup is true", func() {
@@ -108,17 +111,17 @@ var _ = Describe("Plugin", func() {
 			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
 			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
 			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
-			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron").Return("1234", nil)
+			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("1234", nil)
 			pdk.PDKMock.On("GetConfig", "checkOnStartup").Return("true", true)
-			host.SchedulerMock.On("ScheduleOneTime", int32(1), "fetch", "fetch").Return("5678", nil)
+			host.SchedulerMock.On("ScheduleOneTime", int32(1), "", "fetch").Return("5678", nil)
 			err := b.OnInit()
 			Expect(err).To(BeNil())
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "schedule")
 			host.TaskMock.AssertCalled(GinkgoT(), "CreateQueue", "job-queue", queueConfig)
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
-			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "daily-cron", "daily-cron")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "", "daily-cron")
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "checkOnStartup")
-			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleOneTime", int32(1), "fetch", "fetch")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleOneTime", int32(1), "", "fetch")
 		})
 	})
 })

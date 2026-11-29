@@ -66,19 +66,19 @@ func (b *brainzPlaylistPlugin) OnInit() error {
 		return fmt.Errorf("schedule is not a valid hour (between [0, 23], inclusive): %d", schedInt)
 	}
 
-	err = dispatcher.CreateQueue()
+	err = dispatcher.CreatePlaylistQueue()
 	if err != nil {
 		return fmt.Errorf("unable to create task queue: %v", err)
 	}
 
-	dispatcher.ClearQueue()
+	dispatcher.ClearPlaylistQueue()
 
 	_, err = dispatcher.GetConfig()
 	if err != nil {
 		return err
 	}
 
-	_, err = host.SchedulerScheduleRecurring(fmt.Sprintf("0~59 %d * * *", schedInt), dailyCron, dailyCron)
+	_, err = host.SchedulerScheduleRecurring(fmt.Sprintf("0~59 %d * * *", schedInt), "", dailyCron)
 	if err != nil {
 		return fmt.Errorf("failed to schedule playlist sync. Is your schedule a valid cron expression? %v", err)
 	}
@@ -86,7 +86,7 @@ func (b *brainzPlaylistPlugin) OnInit() error {
 	checkOnStartup, ok := pdk.GetConfig("checkOnStartup")
 
 	if !ok || checkOnStartup != "false" {
-		_, err := host.SchedulerScheduleOneTime(1, fetch, fetch)
+		_, err := host.SchedulerScheduleOneTime(1, "", fetch)
 		if err != nil {
 			pdk.Log(pdk.LogWarn, fmt.Sprintf("Failed to do initial sync. Proceeding anyway %v", err))
 		}
