@@ -29,22 +29,16 @@ type patchJob struct {
 	Sources []source `json:"sources"`
 }
 
-type missingJob struct {
-	MBIDs []string `json:"mbids"`
-}
-
 type Job struct {
-	JobType       JobType        `json:"jobType"`
-	Username      string         `json:"username"`
-	LbzUsername   string         `json:"lbzUsername"`
-	LbzToken      string         `json:"lbzToken"`
-	Ratings       map[int32]bool `json:"ratings"`
-	RecordMissing bool           `json:"recordMissing"`
+	JobType     JobType        `json:"jobType"`
+	Username    string         `json:"username"`
+	LbzUsername string         `json:"lbzUsername"`
+	LbzToken    string         `json:"lbzToken"`
+	Ratings     map[int32]bool `json:"ratings"`
 
 	Generate *generationJob `json:"generate,omitempty"`
 	Import   *importJob     `json:"import,omitempty"`
 	Patch    *patchJob      `json:"patch,omitempty"`
-	Missing  *missingJob    `json:"missing,omitempty"`
 }
 
 type playlist struct {

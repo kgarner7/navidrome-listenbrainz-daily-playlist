@@ -44,12 +44,11 @@ func (j *Job) dispatchSourceFetching() *retry.Error {
 		}
 
 		newJob := Job{
-			JobType:       ImportPlaylist,
-			Username:      j.Username,
-			LbzUsername:   j.LbzUsername,
-			LbzToken:      j.LbzToken,
-			Ratings:       j.Ratings,
-			RecordMissing: j.RecordMissing,
+			JobType:     ImportPlaylist,
+			Username:    j.Username,
+			LbzUsername: j.LbzUsername,
+			LbzToken:    j.LbzToken,
+			Ratings:     j.Ratings,
 			Import: &importJob{
 				Name:  source.PlaylistName,
 				LbzId: playlistId,
