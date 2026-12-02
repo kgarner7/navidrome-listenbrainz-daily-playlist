@@ -12,8 +12,8 @@
       "requiredHosts": ["api.listenbrainz.org"]
     },
     "kvstore": {
-      "reason": "To store missing song information from MusicBrainz",
-      "maxSize": "10000000B"
+      "reason": "To store missing song information from MusicBrainz (50 MB)",
+      "maxSize": "50000000B"
     },
     "library": {
       "reason": "To access one or more libraries to match MusicBrainz tracks to Navidrome tracks"
@@ -28,7 +28,7 @@
       "reason": "Requires subsonic API to create/update playlists on behalf of users"
     },
     "storage": {
-      "reason": "To save the missing songs to a file"
+      "reason": "To save the missing songs to a file (JSON)"
     },
     "taskqueue": {
       "reason": "Uses task queue to process requests to ListenBrainz (searching for generated playlists, importing specific playlists, fetching recommendations) and MusicBrainz (retrieve metadata for missing tracks)",
