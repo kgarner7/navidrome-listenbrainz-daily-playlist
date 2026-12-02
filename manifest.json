@@ -11,6 +11,10 @@
       "reason": "To fetch metadata from listenBrainz",
       "requiredHosts": ["api.listenbrainz.org"]
     },
+    "kvstore": {
+      "reason": "To store missing song information from MusicBrainz",
+      "maxSize": "10000000B"
+    },
     "library": {
       "reason": "To access one or more libraries to match MusicBrainz tracks to Navidrome tracks"
     },
@@ -23,9 +27,12 @@
     "subsonicapi": {
       "reason": "Requires subsonic API to create/update playlists on behalf of users"
     },
+    "storage": {
+      "reason": "To save the missing songs to a file"
+    },
     "taskqueue": {
-      "reason": "Uses task queue to process requests to ListenBrainz (searching for generated playlists, importing specific playlists, fetching recommendations)",
-      "maxConcurrency": 1
+      "reason": "Uses task queue to process requests to ListenBrainz (searching for generated playlists, importing specific playlists, fetching recommendations) and MusicBrainz (retrieve metadata for missing tracks)",
+      "maxConcurrency": 2
     },
     "users": {
       "reason": "Requires user access for subsonic API"
@@ -206,6 +213,11 @@
           "description": "Every action (playlist import, or generation) is a separate job which queries ListenBrainz. This option specifies the minimum delay between starting two jobs. With 30 seconds (default), one playlist will only be imported at most once every 30 seconds.",
           "minimum": 10,
           "default": 30
+        },
+        "recordMissingSongs": {
+          "type": "boolean",
+          "title": "Record missing songs",
+          "description": "If enabled lookup missing song information on ListenBrainz and store that information for later use. This can be up to 10MB of unindexed storage."
         }
       },
       "required": ["schedule", "users"]
@@ -360,6 +372,10 @@
         {
           "type": "Control",
           "scope": "#/properties/checkOnStartup"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/recordMissingSongs"
         }
       ]
     }

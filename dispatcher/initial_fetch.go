@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"listenbrainz-daily-playlist/queue"
 	"listenbrainz-daily-playlist/subsonic"
 	"net/url"
 	"strconv"
@@ -47,6 +48,9 @@ func InitialFetch() error {
 
 	jobs := []Job{}
 
+	recordMissing, present := pdk.GetConfig("recordMissingSongs")
+	shouldRecord := present && recordMissing == "true"
+
 	for _, user := range users {
 		playlistResp, err := subsonic.Call("getPlaylists", user.NDUsername, &url.Values{"username": []string{user.NDUsername}})
 		if err != nil {
@@ -75,11 +79,12 @@ func InitialFetch() error {
 
 		if len(fetchedSources) > 0 {
 			jobs = append(jobs, Job{
-				JobType:     FetchPatches,
-				Username:    user.NDUsername,
-				LbzUsername: user.LbzUsername,
-				LbzToken:    user.LbzToken,
-				Ratings:     rating,
+				JobType:       FetchPatches,
+				Username:      user.NDUsername,
+				LbzUsername:   user.LbzUsername,
+				LbzToken:      user.LbzToken,
+				Ratings:       rating,
+				RecordMissing: shouldRecord,
 				Patch: &patchJob{
 					Sources: fetchedSources,
 				},
@@ -100,11 +105,12 @@ func InitialFetch() error {
 
 			if shouldGenerate {
 				jobs = append(jobs, Job{
-					JobType:     GenerateJams,
-					Username:    user.NDUsername,
-					LbzUsername: user.LbzUsername,
-					LbzToken:    user.LbzToken,
-					Ratings:     rating,
+					JobType:       GenerateJams,
+					Username:      user.NDUsername,
+					LbzUsername:   user.LbzUsername,
+					LbzToken:      user.LbzToken,
+					Ratings:       rating,
+					RecordMissing: shouldRecord,
 					Generate: &generationJob{
 						Name:        user.GeneratedPlaylist,
 						ArtistLimit: user.GeneratedPlaylistArtistLimit,
@@ -129,11 +135,12 @@ func InitialFetch() error {
 
 				if shouldImport {
 					jobs = append(jobs, Job{
-						JobType:     ImportPlaylist,
-						Username:    user.NDUsername,
-						LbzUsername: user.LbzUsername,
-						LbzToken:    user.LbzToken,
-						Ratings:     rating,
+						JobType:       ImportPlaylist,
+						Username:      user.NDUsername,
+						LbzUsername:   user.LbzUsername,
+						LbzToken:      user.LbzToken,
+						Ratings:       rating,
+						RecordMissing: shouldRecord,
 						Import: &importJob{
 							Name:  item.Name,
 							LbzId: item.LbzId,
@@ -157,7 +164,7 @@ func InitialFetch() error {
 				return err
 			}
 
-			_, err = host.TaskEnqueue(queueName, payload)
+			_, err = host.TaskEnqueue(queue.LbzQueueName, payload)
 			if err != nil {
 				return err
 			}

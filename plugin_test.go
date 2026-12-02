@@ -15,6 +15,9 @@ import (
 var _ = Describe("Plugin", func() {
 	var b *brainzPlaylistPlugin
 
+	queueConfig := host.QueueConfig{Concurrency: 1, MaxRetries: 5, RetentionMs: 60_000, BackoffMs: 150_000, DelayMs: 30_000}
+	mbzQueueConfig := host.QueueConfig{Concurrency: 1, MaxRetries: 5, RetentionMs: 60_000, BackoffMs: 25_000, DelayMs: 5000}
+
 	BeforeEach(func() {
 		pdk.ResetMock()
 		pdk.PDKMock.Calls = nil
@@ -28,10 +31,14 @@ var _ = Describe("Plugin", func() {
 
 		// We don't care about exercising this here
 		pdk.PDKMock.On("GetConfig", "taskTime").Return("", false)
+
 	})
 
-	Describe("OnInit", func() {
-		queueConfig := host.QueueConfig{Concurrency: 1, MaxRetries: 5, RetentionMs: 60_000, BackoffMs: 150_000, DelayMs: 30_000}
+	Describe("OnInit, don't record missing", func() {
+		BeforeEach(func() {
+			// We don't care about this field by default
+			pdk.PDKMock.On("GetConfig", "recordMissingSongs").Return("", false)
+		})
 
 		It("should error error if schedule is not a number", func() {
 			pdk.PDKMock.On("GetConfig", "schedule").Return("a", true)
@@ -78,7 +85,7 @@ var _ = Describe("Plugin", func() {
 		It("should error if config if unable to schedule repeated task", func() {
 			pdk.PDKMock.On("GetConfig", "schedule").Return("7", true)
 			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
-			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
+			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), nil)
 			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
 			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("", errors.New("error"))
 			err := b.OnInit()
@@ -92,7 +99,7 @@ var _ = Describe("Plugin", func() {
 		It("should succeed if check on startup is false", func() {
 			pdk.PDKMock.On("GetConfig", "schedule").Return("7", true)
 			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
-			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
+			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), nil)
 			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
 			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("1234", nil)
 			pdk.PDKMock.On("GetConfig", "checkOnStartup").Return("false", true)
@@ -117,6 +124,33 @@ var _ = Describe("Plugin", func() {
 			err := b.OnInit()
 			Expect(err).To(BeNil())
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "schedule")
+			host.TaskMock.AssertCalled(GinkgoT(), "CreateQueue", "job-queue", queueConfig)
+			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "", "daily-cron")
+			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "checkOnStartup")
+			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleOneTime", int32(1), "", "fetch")
+		})
+	})
+
+	Describe("OnInit, record missing", func() {
+		BeforeEach(func() {
+			pdk.PDKMock.On("GetConfig", "recordMissingSongs").Return("true", true)
+		})
+
+		It("should succeed if check on startup is true", func() {
+			pdk.PDKMock.On("GetConfig", "schedule").Return("7", true)
+
+			host.TaskMock.On("CreateQueue", "mbz-lookup", mbzQueueConfig).Return(nil)
+			host.TaskMock.On("CreateQueue", "job-queue", queueConfig).Return(nil)
+			host.TaskMock.On("ClearQueue", "job-queue").Return(int64(0), errors.New("Error"))
+			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
+			host.SchedulerMock.On("ScheduleRecurring", "0~59 7 * * *", "", "daily-cron").Return("1234", nil)
+			pdk.PDKMock.On("GetConfig", "checkOnStartup").Return("true", true)
+			host.SchedulerMock.On("ScheduleOneTime", int32(1), "", "fetch").Return("5678", nil)
+			err := b.OnInit()
+			Expect(err).To(BeNil())
+			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "schedule")
+
 			host.TaskMock.AssertCalled(GinkgoT(), "CreateQueue", "job-queue", queueConfig)
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
 			host.SchedulerMock.AssertCalled(GinkgoT(), "ScheduleRecurring", "0~59 7 * * *", "", "daily-cron")

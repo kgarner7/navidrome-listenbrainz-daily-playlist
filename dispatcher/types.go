@@ -30,11 +30,12 @@ type patchJob struct {
 }
 
 type Job struct {
-	JobType     JobType        `json:"jobType"`
-	Username    string         `json:"username"`
-	LbzUsername string         `json:"lbzUsername"`
-	LbzToken    string         `json:"lbzToken"`
-	Ratings     map[int32]bool `json:"ratings"`
+	JobType       JobType        `json:"jobType"`
+	Username      string         `json:"username"`
+	LbzUsername   string         `json:"lbzUsername"`
+	LbzToken      string         `json:"lbzToken"`
+	Ratings       map[int32]bool `json:"ratings"`
+	RecordMissing bool           `json:"recordMissing"`
 
 	Generate *generationJob `json:"generate,omitempty"`
 	Import   *importJob     `json:"import,omitempty"`
@@ -58,4 +59,27 @@ type userConfig struct {
 	Ratings                      []string   `json:"ratings,omitempty"`
 	Sources                      []source   `json:"sources"`
 	Playlists                    []playlist `json:"playlists"`
+}
+
+type artist struct {
+	MBID string `json:"mbid"`
+	Name string `json:"name"`
+}
+
+type CollapsedRecording struct {
+	Album     string         `json:"album"`
+	AlbumMbid string         `json:"albumMbid"`
+	Artist    string         `json:"artist"`
+	Artists   []artist       `json:"artists"`
+	FirstDate string         `json:"date"`
+	ISRSs     []string       `json:"isrcs,omitempty"`
+	Length    uint32         `json:"len"`
+	MBID      string         `json:"mbid"`
+	Name      string         `json:"name"`
+	URLS      []collapsedUrl `json:"urls,omitempty"`
+}
+
+type collapsedUrl struct {
+	Types []string `json:"types"`
+	URL   string   `json:"url"`
 }

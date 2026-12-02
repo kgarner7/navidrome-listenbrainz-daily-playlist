@@ -156,6 +156,33 @@ func (j *Job) dispatchGenerate() *retry.Error {
 	)
 
 	err = subsonic.UpdatePlaylist(j.Username, j.Generate.Name, comment, songIds)
+
+	if j.RecordMissing {
+		found := []string{}
+		missing := []string{}
+
+		for idx := range matches {
+			mbid := tracks[idx].MBID
+
+			// This can happen if the track is not found in LBZ cache
+			if mbid == "" {
+				continue
+			}
+
+			if matches[idx] != nil {
+				found = append(found, tracks[idx].MBID)
+			} else {
+				missing = append(missing, tracks[idx].MBID)
+			}
+		}
+
+		missingErr := prepareMissing(found, missing)
+
+		if missingErr != nil {
+			pdk.Log(pdk.LogError, fmt.Sprintf("Failed to record missing/found tracks: %v", missingErr))
+		}
+	}
+
 	if err != nil {
 		pdk.Log(pdk.LogError, fmt.Sprintf("Unable to import playlist `%s` for user %s: %v", j.Generate.Name, j.Username, err.Error))
 		return err

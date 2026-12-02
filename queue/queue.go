@@ -1,4 +1,4 @@
-package dispatcher
+package queue
 
 import (
 	"fmt"
@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	queueName = "job-queue"
+	LbzQueueName = "job-queue"
 )
 
 func CreatePlaylistQueue() error {
+
 	var taskTimeMs int64
 	taskTime, ok := pdk.GetConfig("taskTime")
 
@@ -21,17 +22,17 @@ func CreatePlaylistQueue() error {
 	} else {
 		timeInt, err := strconv.Atoi(taskTime)
 		if err != nil {
-			return fmt.Errorf("invalid task time %s: %v", taskTime, err)
+			return fmt.Errorf("invalid minimum time between jobs (seconds) %s: %v", taskTime, err)
 		}
 
 		if timeInt < 10 {
-			return fmt.Errorf("task time must be at least 10 seconds (ListenBrainz rate limit reset time). Specified: %d", timeInt)
+			return fmt.Errorf("Minimum time between jobs (seconds) must be at least 10 seconds. Provided: %d", timeInt)
 		}
 
 		taskTimeMs = int64(1000 * timeInt)
 	}
 
-	return host.TaskCreateQueue(queueName, host.QueueConfig{
+	return host.TaskCreateQueue(LbzQueueName, host.QueueConfig{
 		Concurrency: 1,
 		MaxRetries:  5,
 		RetentionMs: 60_000,
@@ -41,7 +42,7 @@ func CreatePlaylistQueue() error {
 }
 
 func ClearPlaylistQueue() {
-	count, err := host.TaskClearQueue(queueName)
+	count, err := host.TaskClearQueue(LbzQueueName)
 	if err != nil {
 		pdk.Log(pdk.LogError, "Failed to clear task queue: "+err.Error())
 	} else if count > 0 {

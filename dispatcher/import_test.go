@@ -22,11 +22,19 @@ var _ = Describe("dispatchImport", func() {
 	// I am assuming it just works in general (or fails).
 	const URL = lbzEndpoint + "/playlist/" + emptyUUID
 	var (
-		SINGLE_ARTIST    = types.SongRef{Name: "world.execute(me);", MBID: "9980309d-3480-4e7e-89ce-fce971a452be", Artists: []types.ArtistRef{{Name: "Mili", MBID: "d2a92ee2-27ce-4e71-bfc5-12e34fe8ef56"}}, Album: "Miracle Milk", DurationMs: 211912}
+		SINGLE_ARTIST = types.SongRef{
+			Name:       "world.execute(me);",
+			MBID:       "9980309d-3480-4e7e-89ce-fce971a452be",
+			Album:      "Miracle Milk",
+			AlbumMBID:  "38a8f6e1-0e34-4418-a89d-78240a367408",
+			DurationMs: 211912,
+			Artists:    []types.ArtistRef{{Name: "Mili", MBID: "d2a92ee2-27ce-4e71-bfc5-12e34fe8ef56"}},
+		}
 		MULTIPLE_ARTISTS = types.SongRef{
 			Name:       "イザナ平原/夜",
 			MBID:       "7e4bb014-51d5-4943-adb1-683e066a5220",
 			Album:      "ゼノブレイド3 オリジナル・サウンドトラック",
+			AlbumMBID:  "1471a258-3b9a-4367-a235-ac52a318616e",
 			DurationMs: 249946,
 			Artists: []types.ArtistRef{
 				{Name: "ACE", MBID: "16563fb9-c2b5-4ab7-b5b1-7b6592f862a1"},
@@ -44,10 +52,30 @@ var _ = Describe("dispatchImport", func() {
 		CREATORS = []string{"Mili", "ACE(工藤ともり、CHiCO)"}
 
 		job Job
+
+		foundMbids   []string
+		missingMbids []string
 	)
+
+	mockMissing := func(found []string, missing []string) error {
+		foundMbids = found
+		missingMbids = missing
+		return nil
+	}
 
 	BeforeEach(func() {
 		job = setupDispatcherTest(ImportPlaylist)
+
+		foundMbids = nil
+		missingMbids = nil
+
+		original := prepareMissing
+
+		prepareMissing = mockMissing
+
+		DeferCleanup(func() {
+			prepareMissing = original
+		})
 	})
 
 	It("should error if import job is missing", func() {
@@ -89,8 +117,10 @@ var _ = Describe("dispatchImport", func() {
 		Expect(host.SubsonicAPIMock.Calls).To(BeEmpty())
 	})
 
-	DescribeTable("successful API calls", func(tracks []bool, rule map[int32]bool, expected ...string) {
+	DescribeTable("successful API calls", func(tracks []bool, rule map[int32]bool, recordMissing bool, expected ...string) {
+
 		job.Import = &importJob{Name: "a playlist", LbzId: emptyUUID}
+		job.RecordMissing = recordMissing
 
 		job.Ratings = map[int32]bool{0: true, 1: true, 2: true, 3: true, 4: true, 5: true}
 		maps.Copy(job.Ratings, rule)
@@ -158,11 +188,33 @@ var _ = Describe("dispatchImport", func() {
 		} else {
 			Expect(host.SubsonicAPIMock.Calls).To(HaveLen(3))
 		}
+
+		if recordMissing {
+			expectedMissing := []string{}
+			expectedResolved := []string{}
+
+			for idx := range MULTIPLE_SONG_MATCH {
+				if tracks[idx] {
+					expectedResolved = append(expectedResolved, MULTIPLE_SONG_MATCH[idx].MBID)
+				} else {
+					expectedMissing = append(expectedMissing, MULTIPLE_SONG_MATCH[idx].MBID)
+				}
+			}
+
+			Expect(missingMbids).To(Equal(expectedMissing))
+			Expect(foundMbids).To(Equal(expectedResolved))
+		} else {
+			Expect(missingMbids).To(BeNil())
+			Expect(foundMbids).To(BeNil())
+		}
 	},
-		Entry("success, no matches found", []bool{false, false}, nil),
-		Entry("success, no rating exists, one match", []bool{true, false}, nil, MATCH_SINGLE.ID),
-		Entry("rating is excluded, two matches", []bool{true, true}, map[int32]bool{0: false}, MATCH_SINGLE.ID),
-		Entry("rating is not excluded, but rating map exists", []bool{true, true}, map[int32]bool{3: false, 2: false}, MATCH_SINGLE.ID, MATCH_MULTIPLE.ID),
-		Entry("all ratings are excluded, both matches", []bool{true, true}, map[int32]bool{0: false, 1: false}),
+		Entry("success, no matches found", []bool{false, false}, nil, false),
+		Entry("success, no matches found, record missing", []bool{false, false}, nil, true),
+		Entry("success, no rating exists, one match", []bool{true, false}, nil, false, MATCH_SINGLE.ID),
+		Entry("success, no rating exists, one match", []bool{true, false}, nil, true, MATCH_SINGLE.ID),
+		Entry("rating is excluded, two matches", []bool{true, true}, map[int32]bool{0: false}, false, MATCH_SINGLE.ID),
+		Entry("rating is excluded, two matches, record missing", []bool{true, true}, map[int32]bool{0: false}, true, MATCH_SINGLE.ID),
+		Entry("rating is not excluded, but rating map exists", []bool{true, true}, map[int32]bool{3: false, 2: false}, false, MATCH_SINGLE.ID, MATCH_MULTIPLE.ID),
+		Entry("all ratings are excluded, both matches", []bool{true, true}, map[int32]bool{0: false, 1: false}, false),
 	)
 })

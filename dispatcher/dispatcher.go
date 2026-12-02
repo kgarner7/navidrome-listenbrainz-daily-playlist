@@ -16,6 +16,8 @@ func (j *Job) Dispatch() *retry.Error {
 		return j.dispatchGenerate()
 	case ImportPlaylist:
 		return j.dispatchImport()
+	case ProcessMissing:
+		return j.dispatchMissing()
 	default:
 		return retry.FatalError(fmt.Sprintf("unexpected job %s", j.JobType))
 	}

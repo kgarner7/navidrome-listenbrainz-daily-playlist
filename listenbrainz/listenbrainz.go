@@ -167,7 +167,7 @@ func GetRecommendations(lbzUsername, lbzToken string) (*LbzRecommendations, *ret
 	return &recommendations, nil
 }
 
-func LookupRecordings(mbids []string, token string) (map[string]lbzMetadataLookup, *retry.Error) {
+func LookupRecordings(mbids []string, token string) (map[string]LbzMetadataLookup, *retry.Error) {
 	headers := map[string]string{
 		"Accept":       "application/json",
 		"Content-Type": "application/json",
@@ -199,7 +199,7 @@ func LookupRecordings(mbids []string, token string) (map[string]lbzMetadataLooku
 		return nil, retryErr
 	}
 
-	var metadata map[string]lbzMetadataLookup
+	var metadata map[string]LbzMetadataLookup
 	err = json.Unmarshal(resp.Body, &metadata)
 	if err != nil {
 		return nil, &retry.Error{Error: err, Retryable: false}
