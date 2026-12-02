@@ -211,27 +211,27 @@ func (j *Job) dispatchMissing() *retry.Error {
 			return &retry.Error{Error: err}
 		}
 
-		for idx, key := range keys {
-			data, ok, err := host.KVStoreGet(key)
+		items, err := host.KVStoreGetMany(keys)
+		if err != nil {
+			return &retry.Error{Error: err}
+		}
+
+		idx := len(items)
+		for _, payload := range items {
+			_, err = file.Write(payload)
 			if err != nil {
 				return &retry.Error{Error: err}
 			}
 
-			if !ok {
-				continue
-			}
+			idx--
 
-			_, err = file.Write(data)
-			if err != nil {
-				return &retry.Error{Error: err}
-			}
-
-			if idx != len(keys)-1 {
+			if idx != 0 {
 				_, err = file.Write([]byte(",\n  "))
 				if err != nil {
 					return &retry.Error{Error: err}
 				}
 			}
+
 		}
 
 		_, err = file.WriteString("\n]")
