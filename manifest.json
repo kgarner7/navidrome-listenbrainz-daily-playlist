@@ -31,8 +31,8 @@
       "reason": "To save the missing songs to a file (JSON)"
     },
     "taskqueue": {
-      "reason": "Uses task queue to process requests to ListenBrainz (searching for generated playlists, importing specific playlists, fetching recommendations) and MusicBrainz (retrieve metadata for missing tracks)",
-      "maxConcurrency": 2
+      "reason": "Uses task queue to process requests to ListenBrainz (searching for generated playlists, importing specific playlists, fetching recommendations, resolving missing tracks)",
+      "maxConcurrency": 1
     },
     "users": {
       "reason": "Requires user access for subsonic API"
