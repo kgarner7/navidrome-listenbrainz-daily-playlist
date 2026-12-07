@@ -37,7 +37,7 @@ var _ = Describe("Plugin", func() {
 	Describe("OnInit, don't record missing", func() {
 		BeforeEach(func() {
 			// We don't care about this field by default
-			pdk.PDKMock.On("GetConfig", "recordMissingSongs").Return("", false)
+			pdk.PDKMock.On("GetConfig", "missing").Return("", false)
 		})
 
 		It("should error error if schedule is not a number", func() {
@@ -134,7 +134,7 @@ var _ = Describe("Plugin", func() {
 
 	Describe("OnInit, record missing", func() {
 		BeforeEach(func() {
-			pdk.PDKMock.On("GetConfig", "recordMissingSongs").Return("true", true)
+			pdk.PDKMock.On("GetConfig", "missing").Return(`{"record":true,"rss":true,"json":false}`, true)
 		})
 
 		It("should succeed if check on startup is true", func() {

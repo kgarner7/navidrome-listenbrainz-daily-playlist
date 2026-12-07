@@ -83,3 +83,9 @@ type collapsedUrl struct {
 	Types []string `json:"types"`
 	URL   string   `json:"url"`
 }
+
+type missingConfig struct {
+	Record bool `json:"record"`
+	JSON   bool `json:"json"`
+	RSS    bool `json:"rss"`
+}

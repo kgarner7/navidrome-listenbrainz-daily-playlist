@@ -48,8 +48,10 @@ func InitialFetch() error {
 
 	jobs := []Job{}
 
-	recordMissing, present := pdk.GetConfig("recordMissingSongs")
-	shouldRecord := present && recordMissing == "true"
+	missingConf, err := GetMissingConfig()
+	if err != nil {
+		return err
+	}
 
 	for _, user := range users {
 		playlistResp, err := subsonic.Call("getPlaylists", user.NDUsername, &url.Values{"username": []string{user.NDUsername}})
@@ -84,7 +86,7 @@ func InitialFetch() error {
 				LbzUsername:   user.LbzUsername,
 				LbzToken:      user.LbzToken,
 				Ratings:       rating,
-				RecordMissing: shouldRecord,
+				RecordMissing: missingConf.Record,
 				Patch: &patchJob{
 					Sources: fetchedSources,
 				},
@@ -110,7 +112,7 @@ func InitialFetch() error {
 					LbzUsername:   user.LbzUsername,
 					LbzToken:      user.LbzToken,
 					Ratings:       rating,
-					RecordMissing: shouldRecord,
+					RecordMissing: missingConf.Record,
 					Generate: &generationJob{
 						Name:        user.GeneratedPlaylist,
 						ArtistLimit: user.GeneratedPlaylistArtistLimit,
@@ -140,7 +142,7 @@ func InitialFetch() error {
 						LbzUsername:   user.LbzUsername,
 						LbzToken:      user.LbzToken,
 						Ratings:       rating,
-						RecordMissing: shouldRecord,
+						RecordMissing: missingConf.Record,
 						Import: &importJob{
 							Name:  item.Name,
 							LbzId: item.LbzId,
@@ -171,6 +173,33 @@ func InitialFetch() error {
 		}
 	} else {
 		pdk.Log(pdk.LogInfo, "No missing/outdated playlists, not fetching")
+	}
+
+	// If record missing songs is enabled, check if the json/rss config changed
+	// If so, we want to rerun the job for the purposes of updating the new file(s)
+	if missingConf.Record == true {
+		payload, ok, err := host.KVStoreGet(missingConfigKey)
+		if err != nil {
+			pdk.Log(pdk.LogWarn, fmt.Sprintf("Failed to get prior missing config key: %v", err))
+		} else if ok {
+			var priorConfig missingConfig
+			err = json.Unmarshal(payload, &priorConfig)
+
+			if err != nil {
+				pdk.Log(pdk.LogWarn, fmt.Sprintf("Malformed missing config %s: %v", payload, err))
+
+				err = host.KVStoreDelete(missingConfigKey)
+				if err != nil {
+					pdk.Log(pdk.LogWarn, fmt.Sprintf("Unable to delete malformed missing config: %v", err))
+				}
+			} else {
+				if priorConfig.JSON != missingConf.JSON || priorConfig.RSS != missingConf.RSS {
+					return submitMissingJob()
+				}
+			}
+		} else {
+			return submitMissingJob()
+		}
 	}
 
 	return nil

@@ -178,7 +178,7 @@ func LookupRecordings(mbids []string, token string) (map[string]LbzMetadataLooku
 		headers["Authorization"] = "Token " + token
 	}
 
-	payload := recLookup{RecordingMbids: mbids, Inc: "artist release"}
+	payload := RecLookup{RecordingMbids: mbids, Inc: "artist release"}
 	payloadBytes, _ := json.Marshal(payload)
 
 	endpoint := lbzEndpoint + "/metadata/recording"

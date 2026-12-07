@@ -70,8 +70,7 @@
               },
               "generatePlaylist": {
                 "type": "boolean",
-                "title": "Generate playlist",
-                "minLength": 1
+                "title": "Generate playlist"
               },
               "generatedPlaylist": {
                 "default": "Generated Daily Jams",
@@ -214,10 +213,25 @@
           "minimum": 10,
           "default": 30
         },
-        "recordMissingSongs": {
-          "type": "boolean",
-          "title": "Record missing songs",
-          "description": "If enabled lookup missing song information on ListenBrainz and store that information for later use. This can be up to 10MB of unindexed storage."
+        "missing": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "boolean",
+              "title": "Record missing songs",
+              "default": false
+            },
+            "json": {
+              "type": "boolean",
+              "title": "JSON",
+              "default": false
+            },
+            "rss": {
+              "type": "boolean",
+              "title": "RSS",
+              "default": true
+            }
+          }
         }
       },
       "required": ["schedule", "users"]
@@ -375,7 +389,33 @@
         },
         {
           "type": "Control",
-          "scope": "#/properties/recordMissingSongs"
+          "scope": "#/properties/missing/properties/record"
+        },
+        {
+          "type": "Label",
+          "text": "If enabled lookup missing song information on ListenBrainz and store that information for later use. This can be up to 10MB of unindexed storage. If enabled, you should select at least one format, otherwise it is only stored in the database"
+        },
+        {
+          "type": "HorizontalLayout",
+          "rule": {
+            "effect": "SHOW",
+            "condition": {
+              "scope": "#/properties/missing/properties/record",
+              "schema": {
+                "const": true
+              }
+            }
+          },
+          "elements": [
+            {
+              "type": "Control",
+              "scope": "#/properties/missing/properties/json"
+            },
+            {
+              "type": "Control",
+              "scope": "#/properties/missing/properties/rss"
+            }
+          ]
         }
       ]
     }

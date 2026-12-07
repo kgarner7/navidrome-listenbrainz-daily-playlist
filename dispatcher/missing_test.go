@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"listenbrainz-daily-playlist/listenbrainz"
+	"listenbrainz-daily-playlist/retry"
 	"os"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
@@ -335,6 +336,19 @@ var _ = Describe("dispatch", func() {
 			data, err := json.Marshal(converted)
 			Expect(err).To(BeNil())
 			Expect(data).To(Equal(marshalled))
+		})
+	})
+
+	Describe("dispatch", func() {
+		job := Job{JobType: ProcessMissing}
+
+		Describe("errors", func() {
+			It("should fail if unable to get pending keys", func() {
+				host.KVStoreMock.On("Delete", "task").Return(errors.New("error 1"))
+				host.KVStoreMock.On("List", "p:").Return(nil, errors.New("error 2"))
+				err := job.Dispatch()
+				Expect(err).To(Equal(retry.FatalError("error 2")))
+			})
 		})
 	})
 })

@@ -122,7 +122,7 @@ type release struct {
 	MBID string `json:"mbid"`
 	Name string `json:"name"`
 }
-type recLookup struct {
+type RecLookup struct {
 	RecordingMbids []string `json:"recording_mbids"`
 	Inc            string   `json:"inc"`
 }

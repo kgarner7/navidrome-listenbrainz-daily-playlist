@@ -20,7 +20,7 @@ import (
 var _ = Describe("dispatchImport", func() {
 	// Note, I will not be testing the "updatePlaylist" subsonic call here
 	// I am assuming it just works in general (or fails).
-	const URL = lbzEndpoint + "/playlist/" + emptyUUID
+	const URL = "https://api.listenbrainz.org/1/playlist/" + emptyUUID
 	var (
 		SINGLE_ARTIST = types.SongRef{
 			Name:       "world.execute(me);",

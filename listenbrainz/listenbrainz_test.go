@@ -280,10 +280,10 @@ var _ = Describe("ListenBrainz endpoints", func() {
 				nil, retry.FatalError("fake error"),
 			),
 			Entry(
-				"Handle valid response", "test", EMPTY_UUID,
+				"Handle valid response", "test", "9980309d-3480-4e7e-89ce-fce971a452be",
 				200, "getRecommendations.success", nil, true,
 				&LbzRecommendations{
-					Payload: RecommendationPayload{Count: 1, LastUpdated: 1771845555, MBIDs: []RecordingMBID{{RecordingMBID: "00000000-0000-0000-0000-000000000000"}}},
+					Payload: RecommendationPayload{Count: 1, LastUpdated: 1771845555, MBIDs: []RecordingMBID{{RecordingMBID: "9980309d-3480-4e7e-89ce-fce971a452be"}}},
 				}, nil,
 			),
 			Entry(
@@ -317,7 +317,7 @@ var _ = Describe("ListenBrainz endpoints", func() {
 				code int, dataPath string, err error, rateLimited bool,
 				expected map[string]LbzMetadataLookup, expectedErr *retry.Error,
 			) {
-				payload := recLookup{RecordingMbids: mbids, Inc: "artist release"}
+				payload := RecLookup{RecordingMbids: mbids, Inc: "artist release"}
 				payloadBytes, jsonErr := json.Marshal(payload)
 				Expect(jsonErr).To(BeNil())
 

@@ -4,6 +4,8 @@ package dispatcher
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"listenbrainz-daily-playlist/subsonic"
 	"strconv"
 	"time"
@@ -20,6 +22,8 @@ var _ = Describe("InitialFetch", func() {
 		pdk.ResetMock()
 		pdk.PDKMock.Calls = nil
 		pdk.PDKMock.ExpectedCalls = nil
+		host.KVStoreMock.Calls = nil
+		host.KVStoreMock.ExpectedCalls = nil
 		host.SubsonicAPIMock.Calls = nil
 		host.SubsonicAPIMock.ExpectedCalls = nil
 		host.TaskMock.Calls = nil
@@ -35,7 +39,15 @@ var _ = Describe("InitialFetch", func() {
 
 	DescribeTable("dispatch rules", func(daily *time.Time, weekly *time.Time, generated *time.Time, imported *time.Time, recordMissing bool, log string) {
 		mockUserConfig("userConfig.complete")
-		pdk.PDKMock.On("GetConfig", "recordMissingSongs").Return(strconv.FormatBool(recordMissing), true)
+		pdk.PDKMock.On("GetConfig", "missing").Return(
+			fmt.Sprintf(`{"record":%s}`, strconv.FormatBool(recordMissing)), true)
+		host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, nil)
+
+		if recordMissing {
+			host.KVStoreMock.On("Get", "task").Return([]byte{}, false, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+		}
 
 		now := time.Now()
 		playlists := []subsonic.Playlist{}
@@ -168,6 +180,10 @@ var _ = Describe("InitialFetch", func() {
 
 		pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
 		pdk.PDKMock.AssertCalled(GinkgoT(), "Log", pdk.LogInfo, log)
+
+		if recordMissing {
+			host.TaskMock.AssertCalled(GinkgoT(), "Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`))
+		}
 	},
 		Entry(
 			"no playlists exist", nil, nil, nil, nil, false,
@@ -190,6 +206,95 @@ var _ = Describe("InitialFetch", func() {
 			"Missing or outdated playlists, fetching on initial sync. Missing: [User: `username`, Source: `playlist name` User: `username`, Source: `weekly name` User: `username`, Source: `Generated Daily Jams` User: `username`, Source: `1234`], Outdated: []",
 		),
 	)
+
+	Describe("record missing errors", func() {
+		baseConfig := `{"record":true,"json":true,"rss":true}`
+
+		BeforeEach(func() {
+			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
+			pdk.PDKMock.On("GetConfig", "missing").Return(baseConfig, true)
+			host.KVStoreMock.On("Get", "task").Return([]byte{}, false, nil)
+		})
+
+		It("should be clean if an error occurred retrieving missing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, errors.New("nope"))
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should be clean if missing key does not exist", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(3))
+			Expect(host.TaskMock.Calls).To(HaveLen(1))
+		})
+
+		It("should be not dispatch if the current config is identical", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(baseConfig), true, nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(HaveLen(0))
+		})
+
+		It("should attempt to delete malformed existing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte("{"), true, nil)
+			host.KVStoreMock.On("Delete", "missingConfig").Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Delete", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(2))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should not panic if failing to delete malformed existing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte("{"), true, nil)
+			host.KVStoreMock.On("Delete", "missingConfig").Return(errors.New("nope"))
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Delete", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(2))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should not enqueue task if config is identical", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(baseConfig), true, nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		DescribeTable("dispatch task on format change", func(json bool) {
+			payload := fmt.Sprintf(`{"record":true,"json":%s,"rss":%s}`, strconv.FormatBool(json), strconv.FormatBool(!json))
+
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(payload), true, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "task")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Set", "task", []byte("1234"))
+			Expect(host.KVStoreMock.Calls).To(HaveLen(3))
+			host.TaskMock.AssertCalled(GinkgoT(), "Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`))
+			Expect(host.TaskMock.Calls).To(HaveLen(1))
+		},
+			Entry("json", true),
+			Entry("rss", true),
+		)
+	})
 })
 
 var _ = Describe("parseRatings", func() {

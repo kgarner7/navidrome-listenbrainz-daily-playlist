@@ -83,6 +83,11 @@ func (b *brainzPlaylistPlugin) OnInit() error {
 		return err
 	}
 
+	_, err = dispatcher.GetMissingConfig()
+	if err != nil {
+		return err
+	}
+
 	_, err = host.SchedulerScheduleRecurring(fmt.Sprintf("0~59 %d * * *", schedInt), "", dailyCron)
 	if err != nil {
 		return fmt.Errorf("failed to schedule playlist sync. Is your schedule a valid cron expression? %v", err)
