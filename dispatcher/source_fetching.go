@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"listenbrainz-daily-playlist/listenbrainz"
+	"listenbrainz-daily-playlist/queue"
 	"listenbrainz-daily-playlist/retry"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
@@ -44,11 +45,12 @@ func (j *Job) dispatchSourceFetching() *retry.Error {
 		}
 
 		newJob := Job{
-			JobType:     ImportPlaylist,
-			Username:    j.Username,
-			LbzUsername: j.LbzUsername,
-			LbzToken:    j.LbzToken,
-			Ratings:     j.Ratings,
+			JobType:       ImportPlaylist,
+			Username:      j.Username,
+			LbzUsername:   j.LbzUsername,
+			LbzToken:      j.LbzToken,
+			Ratings:       j.Ratings,
+			RecordMissing: j.RecordMissing,
 			Import: &importJob{
 				Name:  source.PlaylistName,
 				LbzId: playlistId,
@@ -62,7 +64,7 @@ func (j *Job) dispatchSourceFetching() *retry.Error {
 			continue
 		}
 
-		_, taskErr := host.TaskEnqueue(queueName, payload)
+		_, taskErr := host.TaskEnqueue(queue.LbzQueueName, payload)
 		if taskErr != nil {
 			return retry.TempError(taskErr)
 		}

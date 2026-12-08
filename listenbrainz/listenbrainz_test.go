@@ -156,6 +156,7 @@ var _ = Describe("ListenBrainz endpoints", func() {
 												MBID:             "d2a92ee2-27ce-4e71-bfc5-12e34fe8ef56",
 											},
 										},
+										ReleaseMbid: "38a8f6e1-0e34-4418-a89d-78240a367408",
 									},
 								},
 							},
@@ -165,6 +166,13 @@ var _ = Describe("ListenBrainz endpoints", func() {
 					},
 					Title: "test",
 				}, nil,
+			),
+
+			Entry(
+				"Hit the rate limit entirely",
+				EMPTY_UUID, EMPTY_UUID,
+				429, "getPlaylist.success", nil, true,
+				nil, retry.TempError(errors.New("ListenBrainz rate limit hit")),
 			),
 		)
 	})
@@ -272,10 +280,10 @@ var _ = Describe("ListenBrainz endpoints", func() {
 				nil, retry.FatalError("fake error"),
 			),
 			Entry(
-				"Handle valid response", "test", EMPTY_UUID,
+				"Handle valid response", "test", "9980309d-3480-4e7e-89ce-fce971a452be",
 				200, "getRecommendations.success", nil, true,
 				&LbzRecommendations{
-					Payload: RecommendationPayload{Count: 1, LastUpdated: 1771845555, MBIDs: []RecordingMBID{{RecordingMBID: "00000000-0000-0000-0000-000000000000"}}},
+					Payload: RecommendationPayload{Count: 1, LastUpdated: 1771845555, MBIDs: []RecordingMBID{{RecordingMBID: "9980309d-3480-4e7e-89ce-fce971a452be"}}},
 				}, nil,
 			),
 			Entry(
@@ -301,19 +309,19 @@ var _ = Describe("ListenBrainz endpoints", func() {
 	})
 
 	Describe("LookupRecordings", func() {
-		url := lbzEndpoint + "/metadata/recording"
+		testUrl := lbzEndpoint + "/metadata/recording"
 
 		DescribeTable("requests",
 			func(
 				mbids []string, token string,
 				code int, dataPath string, err error, rateLimited bool,
-				expected map[string]lbzMetadataLookup, expectedErr *retry.Error,
+				expected map[string]LbzMetadataLookup, expectedErr *retry.Error,
 			) {
-				payload := recLookup{RecordingMbids: mbids, Inc: "artist release"}
+				payload := RecLookup{RecordingMbids: mbids, Inc: "artist release"}
 				payloadBytes, jsonErr := json.Marshal(payload)
 				Expect(jsonErr).To(BeNil())
 
-				request := testdata.MakeLbzRequest(url, token, payloadBytes)
+				request := testdata.MakeLbzRequest(testUrl, token, payloadBytes)
 				setupResponse(request, code, dataPath, err, rateLimited)
 				actualRecordings, actualErr := LookupRecordings(mbids, token)
 				validateResponse(expected, actualRecordings, expectedErr, actualErr, rateLimited)
@@ -346,20 +354,22 @@ var _ = Describe("ListenBrainz endpoints", func() {
 			Entry(
 				"Handles valid response", []string{"9980309d-3480-4e7e-89ce-fce971a452be"}, EMPTY_UUID,
 				200, "lookupMetadata.success", nil, true,
-				map[string]lbzMetadataLookup{
+				map[string]LbzMetadataLookup{
 					"9980309d-3480-4e7e-89ce-fce971a452be": {
 						Artist: artistCredit{
-							Artists: []extendedArtist{
+							Artists: []artist{
 								{ArtistMbid: "d2a92ee2-27ce-4e71-bfc5-12e34fe8ef56", Name: "Mili"},
 							},
 							Name: "Mili",
 						},
-						Recording: extendedRecording{
-							ISRCs:  []string{"TCJPE1657482"},
-							Length: 211912,
-							Name:   "world.execute(me);",
+						Recording: recording{
+							FirstDate: "2016-10-12",
+							ISRCs:     []string{"TCJPE1657482"},
+							Length:    211912,
+							Name:      "world.execute(me);",
+							URLS:      []url{{Type: "free streaming", URL: "https://www.youtube.com/watch?v=VpJTdoqGFY4"}},
 						},
-						Release: extendedRelease{
+						Release: release{
 							MBID: "38a8f6e1-0e34-4418-a89d-78240a367408",
 							Name: "Miracle Milk",
 						},
@@ -367,5 +377,12 @@ var _ = Describe("ListenBrainz endpoints", func() {
 				}, nil,
 			),
 		)
+	})
+
+	Describe("GetIdentifier", func() {
+		It("Returns the trailing uuid of a url", func() {
+			Expect(GetIdentifier("https://musicbrainz.org/recording/7e4bb014-51d5-4943-adb1-683e066a5220")).To(Equal("7e4bb014-51d5-4943-adb1-683e066a5220"))
+			Expect(GetIdentifier("https://listenbrainz.org/playlist/00000000-0000-0000-0000-000000000000")).To(Equal("00000000-0000-0000-0000-000000000000"))
+		})
 	})
 })

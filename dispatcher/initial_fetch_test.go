@@ -4,7 +4,10 @@ package dispatcher
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"listenbrainz-daily-playlist/subsonic"
+	"strconv"
 	"time"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
@@ -19,6 +22,8 @@ var _ = Describe("InitialFetch", func() {
 		pdk.ResetMock()
 		pdk.PDKMock.Calls = nil
 		pdk.PDKMock.ExpectedCalls = nil
+		host.KVStoreMock.Calls = nil
+		host.KVStoreMock.ExpectedCalls = nil
 		host.SubsonicAPIMock.Calls = nil
 		host.SubsonicAPIMock.ExpectedCalls = nil
 		host.TaskMock.Calls = nil
@@ -32,9 +37,17 @@ var _ = Describe("InitialFetch", func() {
 		return &t
 	}
 
-	DescribeTable("dispatch rules", func(daily *time.Time, weekly *time.Time, generated *time.Time, imported *time.Time, log string) {
+	DescribeTable("dispatch rules", func(daily *time.Time, weekly *time.Time, generated *time.Time, imported *time.Time, recordMissing bool, log string) {
 		mockUserConfig("userConfig.complete")
-		pdk.PDKMock.On("GetConfig", "fallbackCount").Return("", false)
+		pdk.PDKMock.On("GetConfig", "missing").Return(
+			fmt.Sprintf(`{"record":%s}`, strconv.FormatBool(recordMissing)), true)
+		host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, nil)
+
+		if recordMissing {
+			host.KVStoreMock.On("Get", "task").Return([]byte{}, false, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+		}
 
 		now := time.Now()
 		playlists := []subsonic.Playlist{}
@@ -72,12 +85,13 @@ var _ = Describe("InitialFetch", func() {
 
 		if len(sources) > 0 {
 			j := Job{
-				JobType:     FetchPatches,
-				Username:    "username",
-				LbzUsername: "lbz username",
-				LbzToken:    "1234",
-				Ratings:     ratings,
-				Patch:       &patchJob{Sources: sources},
+				JobType:       FetchPatches,
+				Username:      "username",
+				LbzUsername:   "lbz username",
+				LbzToken:      "1234",
+				Ratings:       ratings,
+				RecordMissing: recordMissing,
+				Patch:         &patchJob{Sources: sources},
 			}
 
 			fetchPayload, err = json.Marshal(j)
@@ -95,11 +109,13 @@ var _ = Describe("InitialFetch", func() {
 
 		if generated == nil || now.Sub(*generated) > 3*time.Hour {
 			j := Job{
-				JobType:     GenerateJams,
-				Username:    "username",
-				LbzUsername: "lbz username",
-				LbzToken:    "1234",
-				Ratings:     ratings,
+				JobType:       GenerateJams,
+				Username:      "username",
+				LbzUsername:   "lbz username",
+				LbzToken:      "1234",
+				Ratings:       ratings,
+				RecordMissing: recordMissing,
+
 				Generate: &generationJob{
 					Name:        "Generated Daily Jams",
 					TrackAge:    60,
@@ -122,12 +138,14 @@ var _ = Describe("InitialFetch", func() {
 
 		if imported == nil || now.Sub(*imported) > 3*time.Hour {
 			j := Job{
-				JobType:     ImportPlaylist,
-				Username:    "username",
-				LbzUsername: "lbz username",
-				LbzToken:    "1234",
-				Ratings:     ratings,
-				Import:      &importJob{Name: "1234", LbzId: "0"},
+				JobType:       ImportPlaylist,
+				Username:      "username",
+				LbzUsername:   "lbz username",
+				LbzToken:      "1234",
+				Ratings:       ratings,
+				RecordMissing: recordMissing,
+
+				Import: &importJob{Name: "1234", LbzId: "0"},
 			}
 
 			importPayload, err = json.Marshal(j)
@@ -162,23 +180,121 @@ var _ = Describe("InitialFetch", func() {
 
 		pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "users")
 		pdk.PDKMock.AssertCalled(GinkgoT(), "Log", pdk.LogInfo, log)
+
+		if recordMissing {
+			host.TaskMock.AssertCalled(GinkgoT(), "Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`))
+		}
 	},
 		Entry(
-			"no playlists exist", nil, nil, nil, nil,
+			"no playlists exist", nil, nil, nil, nil, false,
 			"Missing or outdated playlists, fetching on initial sync. Missing: [User: `username`, Source: `playlist name` User: `username`, Source: `weekly name` User: `username`, Source: `Generated Daily Jams` User: `username`, Source: `1234`], Outdated: []",
 		),
 		Entry(
-			"playlists exist but are all old", &time.Time{}, &time.Time{}, &time.Time{}, &time.Time{}, "Missing or outdated playlists, fetching on initial sync. Missing: [], Outdated: [User: `username`, Source: `playlist name` User: `username`, Source: `weekly name` User: `username`, Source: `Generated Daily Jams` User: `username`, Source: `1234`]",
+			"playlists exist but are all old", &time.Time{}, &time.Time{}, &time.Time{}, &time.Time{}, false,
+			"Missing or outdated playlists, fetching on initial sync. Missing: [], Outdated: [User: `username`, Source: `playlist name` User: `username`, Source: `weekly name` User: `username`, Source: `Generated Daily Jams` User: `username`, Source: `1234`]",
 		),
 		Entry(
-			"all playlists are recent", now(), now(), now(), now(),
+			"all playlists are recent", now(), now(), now(), now(), false,
 			"No missing/outdated playlists, not fetching",
 		),
 		Entry(
-			"imports with at least one source present", nil, now(), now(), &time.Time{},
+			"imports with at least one source present", nil, now(), now(), &time.Time{}, false,
 			"Missing or outdated playlists, fetching on initial sync. Missing: [User: `username`, Source: `playlist name`], Outdated: [User: `username`, Source: `1234`]",
 		),
+		Entry(
+			"no playlists exist, record missing items", nil, nil, nil, nil, true,
+			"Missing or outdated playlists, fetching on initial sync. Missing: [User: `username`, Source: `playlist name` User: `username`, Source: `weekly name` User: `username`, Source: `Generated Daily Jams` User: `username`, Source: `1234`], Outdated: []",
+		),
 	)
+
+	Describe("record missing errors", func() {
+		baseConfig := `{"record":true,"json":true,"rss":true}`
+
+		BeforeEach(func() {
+			pdk.PDKMock.On("GetConfig", "users").Return("[]", true)
+			pdk.PDKMock.On("GetConfig", "missing").Return(baseConfig, true)
+			host.KVStoreMock.On("Get", "task").Return([]byte{}, false, nil)
+		})
+
+		It("should be clean if an error occurred retrieving missing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, errors.New("nope"))
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should be clean if missing key does not exist", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return(nil, false, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(3))
+			Expect(host.TaskMock.Calls).To(HaveLen(1))
+		})
+
+		It("should be not dispatch if the current config is identical", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(baseConfig), true, nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(HaveLen(0))
+		})
+
+		It("should attempt to delete malformed existing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte("{"), true, nil)
+			host.KVStoreMock.On("Delete", "missingConfig").Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Delete", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(2))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should not panic if failing to delete malformed existing key", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte("{"), true, nil)
+			host.KVStoreMock.On("Delete", "missingConfig").Return(errors.New("nope"))
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Delete", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(2))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		It("should not enqueue task if config is identical", func() {
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(baseConfig), true, nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			Expect(host.KVStoreMock.Calls).To(HaveLen(1))
+			Expect(host.TaskMock.Calls).To(BeEmpty())
+		})
+
+		DescribeTable("dispatch task on format change", func(json bool) {
+			payload := fmt.Sprintf(`{"record":true,"json":%s,"rss":%s}`, strconv.FormatBool(json), strconv.FormatBool(!json))
+
+			host.KVStoreMock.On("Get", "missingConfig").Return([]byte(payload), true, nil)
+			host.TaskMock.On("Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`)).Return("1234", nil)
+			host.KVStoreMock.On("Set", "task", []byte("1234")).Return(nil)
+			err := InitialFetch()
+			Expect(err).ToNot(HaveOccurred())
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "missingConfig")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Get", "task")
+			host.KVStoreMock.AssertCalled(GinkgoT(), "Set", "task", []byte("1234"))
+			Expect(host.KVStoreMock.Calls).To(HaveLen(3))
+			host.TaskMock.AssertCalled(GinkgoT(), "Enqueue", "job-queue", []byte(`{"jobType": "process-missing"}`))
+			Expect(host.TaskMock.Calls).To(HaveLen(1))
+		},
+			Entry("json", true),
+			Entry("rss", true),
+		)
+	})
 })
 
 var _ = Describe("parseRatings", func() {

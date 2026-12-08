@@ -1,6 +1,6 @@
 //go:build !wasip1
 
-package dispatcher
+package queue
 
 import (
 	"errors"
@@ -23,7 +23,7 @@ var _ = Describe("Queue", func() {
 		pdk.PDKMock.On("Log", mock.Anything, mock.Anything).Maybe()
 	})
 
-	Describe("CreateQueue", func() {
+	Describe("CreatePlaylistQueue", func() {
 		createConfig := func(delaySec int64) host.QueueConfig {
 			return host.QueueConfig{
 				Concurrency: 1,
@@ -41,9 +41,9 @@ var _ = Describe("Queue", func() {
 			Expect(err.Error()).To(ContainSubstring(errorMsg))
 			pdk.PDKMock.AssertCalled(GinkgoT(), "GetConfig", "taskTime")
 		},
-			Entry("invalid type", "false", "invalid task time false: "),
-			Entry("Value too small", "9", "task time must be at least 10 seconds (ListenBrainz rate limit reset time). Specified: 9"),
-			Entry("Value negative", "-1", "task time must be at least 10 seconds (ListenBrainz rate limit reset time). Specified: -1"),
+			Entry("invalid type", "false", "invalid minimum time between jobs (seconds) false: "),
+			Entry("Value too small", "9", "Minimum time between jobs (seconds) must be at least 10 seconds. Provided: 9"),
+			Entry("Value negative", "-1", "Minimum time between jobs (seconds) must be at least 10 seconds. Provided: -1"),
 		)
 
 		DescribeTable("create queue", func(timeStr string, expectedTimeSec int64) {

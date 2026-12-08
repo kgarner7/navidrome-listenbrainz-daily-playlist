@@ -31,6 +31,7 @@ func (j *Job) dispatchImport() *retry.Error {
 	for idx, track := range playlist.Tracks {
 		mbid := listenbrainz.GetIdentifier(track.Identifier[0])
 		tracks[idx].Album = track.Album
+		tracks[idx].AlbumMBID = track.Extension.Track.AdditionalMetadata.ReleaseMbid
 		tracks[idx].DurationMs = track.Duration
 		tracks[idx].Name = track.Title
 		tracks[idx].MBID = mbid
@@ -50,45 +51,67 @@ func (j *Job) dispatchImport() *retry.Error {
 	}
 
 	songIds := []string{}
-	missing := []string{}
-	excluded := []string{}
+	missingStr := []string{}
+	excludedStr := []string{}
 
 	for idx, song := range matches {
 		if song != nil {
 			if j.Ratings[song.Rating] {
 				songIds = append(songIds, song.ID)
 			} else {
-				excluded = append(excluded, fmt.Sprintf("%s by %s", song.Title, song.Artist))
+				excludedStr = append(excludedStr, fmt.Sprintf("%s by %s", song.Title, song.Artist))
 			}
 		} else {
-			missing = append(missing, fmt.Sprintf("%s by %s", tracks[idx].Name, playlist.Tracks[idx].Creator))
+			missingStr = append(missingStr, fmt.Sprintf("%s by %s", tracks[idx].Name, playlist.Tracks[idx].Creator))
 		}
 	}
 
 	name := j.Import.Name
 
-	if len(songIds) == 0 {
-		pdk.Log(pdk.LogWarn, fmt.Sprintf("No matching files found for playlist %s. Refusing to create/update", name))
-		return nil
+	if len(songIds) > 0 {
+		comment := fmt.Sprintf("Imported from playlist %s\r\nUpdated on: %s", playlist.Identifier, playlist.Date.Format(time.RFC3339))
+
+		if len(missingStr) > 0 {
+			comment += "\r\nTracks not matched:\r\n - " + strings.Join(missingStr, "\r\n - ")
+		}
+
+		if len(excludedStr) > 0 {
+			comment += "\r\nTracks excluded by rating rule:\r\n - " + strings.Join(excludedStr, "\r\n - ")
+		}
+
+		err = subsonic.UpdatePlaylist(j.Username, name, comment, songIds)
+	} else {
+		err = nil
 	}
 
-	comment := fmt.Sprintf("Imported from playlist %s\r\nUpdated on: %s", playlist.Identifier, playlist.Date.Format(time.RFC3339))
+	if j.RecordMissing {
+		found := []string{}
+		missing := []string{}
 
-	if len(missing) > 0 {
-		comment += "\r\nTracks not matched:\r\n - " + strings.Join(missing, "\r\n - ")
+		for idx := range matches {
+			if matches[idx] != nil {
+				found = append(found, tracks[idx].MBID)
+			} else {
+				missing = append(missing, tracks[idx].MBID)
+			}
+		}
+
+		missingErr := prepareMissing(found, missing)
+
+		if missingErr != nil {
+			pdk.Log(pdk.LogError, fmt.Sprintf("Failed to record missing/found tracks: %v", missingErr))
+		}
 	}
-
-	if len(excluded) > 0 {
-		comment += "\r\nTracks excluded by rating rule:\r\n - " + strings.Join(excluded, "\r\n - ")
-	}
-
-	err = subsonic.UpdatePlaylist(j.Username, name, comment, songIds)
 
 	if err != nil {
 		pdk.Log(pdk.LogError, fmt.Sprintf("Failed to import playlist `%s` for user %s: %v", name, j.Username, err.Error))
 		return err
 	}
 
-	pdk.Log(pdk.LogInfo, fmt.Sprintf("Successfully processed playlist `%s` for user %s", name, j.Username))
+	if len(songIds) == 0 {
+		pdk.Log(pdk.LogWarn, fmt.Sprintf("No matching files found for playlist %s. Refusing to create/update", name))
+	} else {
+		pdk.Log(pdk.LogInfo, fmt.Sprintf("Successfully processed playlist `%s` for user %s", name, j.Username))
+	}
 	return nil
 }

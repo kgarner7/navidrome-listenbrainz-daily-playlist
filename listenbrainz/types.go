@@ -64,7 +64,8 @@ type trackExtensionTrack struct {
 }
 
 type trackAdditionalMetadata struct {
-	Artists []Artist `json:"artists"`
+	Artists     []Artist `json:"artists"`
+	ReleaseMbid string   `json:"caa_release_mbid"`
 }
 
 type Artist struct {
@@ -88,33 +89,40 @@ type RecordingMBID struct {
 	RecordingMBID string `json:"recording_mbid"`
 }
 
-type lbzMetadataLookup struct {
-	Artist    artistCredit      `json:"artist"`
-	Recording extendedRecording `json:"recording"`
-	Release   extendedRelease   `json:"release"`
+type LbzMetadataLookup struct {
+	Artist    artistCredit `json:"artist"`
+	Recording recording    `json:"recording"`
+	Release   release      `json:"release"`
 }
 
 type artistCredit struct {
-	Artists []extendedArtist `json:"artists"`
-	Name    string           `json:"name"`
+	Artists []artist `json:"artists"`
+	Name    string   `json:"name"`
 }
 
-type extendedArtist struct {
+type artist struct {
 	ArtistMbid string `json:"artist_mbid"`
 	Name       string `json:"name"`
 }
 
-type extendedRecording struct {
-	ISRCs  []string `json:"isrcs"`
-	Length uint32   `json:"length"`
-	Name   string   `json:"name"`
+type url struct {
+	Type string `json:"type"`
+	URL  string `json:"url"`
 }
 
-type extendedRelease struct {
+type recording struct {
+	FirstDate string   `json:"first_release_date"`
+	ISRCs     []string `json:"isrcs"`
+	Length    uint32   `json:"length"`
+	Name      string   `json:"name"`
+	URLS      []url    `json:"url_rels"`
+}
+
+type release struct {
 	MBID string `json:"mbid"`
 	Name string `json:"name"`
 }
-type recLookup struct {
+type RecLookup struct {
 	RecordingMbids []string `json:"recording_mbids"`
 	Inc            string   `json:"inc"`
 }

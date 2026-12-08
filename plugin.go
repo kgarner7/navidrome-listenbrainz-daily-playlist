@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"listenbrainz-daily-playlist/dispatcher"
+	"listenbrainz-daily-playlist/queue"
 	"strconv"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/host"
@@ -25,30 +26,34 @@ func (b *brainzPlaylistPlugin) OnCallback(req scheduler.SchedulerCallbackRequest
 }
 
 func (b *brainzPlaylistPlugin) OnTaskExecute(req taskworker.TaskExecuteRequest) (string, error) {
-	var job dispatcher.Job
-	err := json.Unmarshal(req.Payload, &job)
+	if req.QueueName == queue.LbzQueueName {
+		var job dispatcher.Job
+		err := json.Unmarshal(req.Payload, &job)
 
-	if err != nil {
-		msg := fmt.Sprintf("unable to deserialize callback to a valid job: %v\n%s", err, req.Payload)
-		pdk.Log(pdk.LogError, msg)
-		return msg, nil
-	}
-
-	pdk.Log(pdk.LogTrace, "Dispatching job: "+string(req.Payload))
-	result := job.Dispatch()
-
-	if result != nil {
-		if result.Retryable {
-			return "", result.Error
+		if err != nil {
+			msg := fmt.Sprintf("unable to deserialize callback to a valid job: %v\n%s", err, req.Payload)
+			pdk.Log(pdk.LogError, msg)
+			return msg, nil
 		}
 
-		msg := result.Error.Error()
-		pdk.Log(pdk.LogError, "An unrecoverable error occurred: "+msg)
+		pdk.Log(pdk.LogTrace, "Dispatching job: "+string(req.Payload))
+		result := job.Dispatch()
 
-		return result.Error.Error(), nil
+		if result != nil {
+			if result.Retryable {
+				return "", result.Error
+			}
+
+			msg := result.Error.Error()
+			pdk.Log(pdk.LogError, "An unrecoverable error occurred processing ListenBrainz task: "+msg)
+
+			return result.Error.Error(), nil
+		}
+
+		return "", nil
+	} else {
+		return "Unexpected queue name: " + req.QueueName, nil
 	}
-
-	return "", nil
 }
 
 func (b *brainzPlaylistPlugin) OnInit() error {
@@ -66,14 +71,19 @@ func (b *brainzPlaylistPlugin) OnInit() error {
 		return fmt.Errorf("schedule is not a valid hour (between [0, 23], inclusive): %d", schedInt)
 	}
 
-	err = dispatcher.CreatePlaylistQueue()
+	err = queue.CreatePlaylistQueue()
 	if err != nil {
 		return fmt.Errorf("unable to create task queue: %v", err)
 	}
 
-	dispatcher.ClearPlaylistQueue()
+	queue.ClearPlaylistQueue()
 
 	_, err = dispatcher.GetConfig()
+	if err != nil {
+		return err
+	}
+
+	_, err = dispatcher.GetMissingConfig()
 	if err != nil {
 		return err
 	}

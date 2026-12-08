@@ -15,13 +15,6 @@ type SubsonicHandler struct {
 	fallbackCount  int
 }
 
-func NewSubsonicHandler(fallbackCount int) *SubsonicHandler {
-	return &SubsonicHandler{
-		artistMbidToId: make(map[string]string),
-		fallbackCount:  fallbackCount,
-	}
-}
-
 func Call(endpoint, subsonicUser string, params *url.Values) (*JsonWrapper, *retry.Error) {
 	url := fmt.Sprintf("/rest/%s?u=%s", endpoint, subsonicUser)
 	if params != nil {

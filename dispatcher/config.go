@@ -60,3 +60,19 @@ func GetConfig() ([]userConfig, error) {
 
 	return userMapping, nil
 }
+
+func GetMissingConfig() (*missingConfig, error) {
+	missing, ok := pdk.GetConfig("missing")
+	if !ok {
+		return &missingConfig{Record: false}, nil
+	}
+
+	var config missingConfig
+	err := json.Unmarshal([]byte(missing), &config)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &config, err
+}

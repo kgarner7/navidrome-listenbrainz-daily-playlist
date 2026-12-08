@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"listenbrainz-daily-playlist/queue"
 	"listenbrainz-daily-playlist/subsonic"
 	"net/url"
 	"strconv"
@@ -47,6 +48,11 @@ func InitialFetch() error {
 
 	jobs := []Job{}
 
+	missingConf, err := GetMissingConfig()
+	if err != nil {
+		return err
+	}
+
 	for _, user := range users {
 		playlistResp, err := subsonic.Call("getPlaylists", user.NDUsername, &url.Values{"username": []string{user.NDUsername}})
 		if err != nil {
@@ -75,11 +81,12 @@ func InitialFetch() error {
 
 		if len(fetchedSources) > 0 {
 			jobs = append(jobs, Job{
-				JobType:     FetchPatches,
-				Username:    user.NDUsername,
-				LbzUsername: user.LbzUsername,
-				LbzToken:    user.LbzToken,
-				Ratings:     rating,
+				JobType:       FetchPatches,
+				Username:      user.NDUsername,
+				LbzUsername:   user.LbzUsername,
+				LbzToken:      user.LbzToken,
+				Ratings:       rating,
+				RecordMissing: missingConf.Record,
 				Patch: &patchJob{
 					Sources: fetchedSources,
 				},
@@ -100,11 +107,12 @@ func InitialFetch() error {
 
 			if shouldGenerate {
 				jobs = append(jobs, Job{
-					JobType:     GenerateJams,
-					Username:    user.NDUsername,
-					LbzUsername: user.LbzUsername,
-					LbzToken:    user.LbzToken,
-					Ratings:     rating,
+					JobType:       GenerateJams,
+					Username:      user.NDUsername,
+					LbzUsername:   user.LbzUsername,
+					LbzToken:      user.LbzToken,
+					Ratings:       rating,
+					RecordMissing: missingConf.Record,
 					Generate: &generationJob{
 						Name:        user.GeneratedPlaylist,
 						ArtistLimit: user.GeneratedPlaylistArtistLimit,
@@ -129,11 +137,12 @@ func InitialFetch() error {
 
 				if shouldImport {
 					jobs = append(jobs, Job{
-						JobType:     ImportPlaylist,
-						Username:    user.NDUsername,
-						LbzUsername: user.LbzUsername,
-						LbzToken:    user.LbzToken,
-						Ratings:     rating,
+						JobType:       ImportPlaylist,
+						Username:      user.NDUsername,
+						LbzUsername:   user.LbzUsername,
+						LbzToken:      user.LbzToken,
+						Ratings:       rating,
+						RecordMissing: missingConf.Record,
 						Import: &importJob{
 							Name:  item.Name,
 							LbzId: item.LbzId,
@@ -157,13 +166,40 @@ func InitialFetch() error {
 				return err
 			}
 
-			_, err = host.TaskEnqueue(queueName, payload)
+			_, err = host.TaskEnqueue(queue.LbzQueueName, payload)
 			if err != nil {
 				return err
 			}
 		}
 	} else {
 		pdk.Log(pdk.LogInfo, "No missing/outdated playlists, not fetching")
+	}
+
+	// If record missing songs is enabled, check if the json/rss config changed
+	// If so, we want to rerun the job for the purposes of updating the new file(s)
+	if missingConf.Record == true {
+		payload, ok, err := host.KVStoreGet(missingConfigKey)
+		if err != nil {
+			pdk.Log(pdk.LogWarn, fmt.Sprintf("Failed to get prior missing config key: %v", err))
+		} else if ok {
+			var priorConfig missingConfig
+			err = json.Unmarshal(payload, &priorConfig)
+
+			if err != nil {
+				pdk.Log(pdk.LogWarn, fmt.Sprintf("Malformed missing config %s: %v", payload, err))
+
+				err = host.KVStoreDelete(missingConfigKey)
+				if err != nil {
+					pdk.Log(pdk.LogWarn, fmt.Sprintf("Unable to delete malformed missing config: %v", err))
+				}
+			} else {
+				if priorConfig.JSON != missingConf.JSON || priorConfig.RSS != missingConf.RSS {
+					return submitMissingJob()
+				}
+			}
+		} else {
+			return submitMissingJob()
+		}
 	}
 
 	return nil
